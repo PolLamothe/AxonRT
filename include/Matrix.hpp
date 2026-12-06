@@ -18,6 +18,9 @@ class Matrix{
 
         float operator()(size_t row,size_t col) const;
         float& operator()(size_t row,size_t col);
+
+        float* raw_data() {return data.data();};
+        const float* raw_data() const {return data.data();};
 };
 
 std::ostream& operator<<(std::ostream& os,const Matrix& matrix);

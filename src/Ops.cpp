@@ -8,13 +8,21 @@ Matrix matmul(const Matrix& a,const Matrix& b){
         throw std::invalid_argument("The number of columns of the matrix A must be equal to the number of row of the matrix B");
     }
 
+    const size_t a_row = a.row(),a_col = a.col(),b_col = b.col();
+
     Matrix result = Matrix(a.row(),b.col());
 
-    for(size_t i = 0;i<a.row();i++){
-        for(size_t j = 0;j<a.col();j++){
-            const float a_i_j = a(i,j);
-            for(size_t k=0;k<b.col();k++){
-                result(i,k) += a_i_j * b(j,k);
+    float *result_data = result.raw_data();
+
+    const float *a_data = a.raw_data(),*b_data = b.raw_data();
+
+    for(size_t i = 0;i<a_row;i++){
+        const float *a_i_row = a_data + a_col * i;
+        for(size_t j = 0;j<a_col;j++){
+            const float a_i_j = a_i_row[j];
+            const float *b_j_row = b_data + b_col * j; 
+            for(size_t k=0;k<b_col;k++){
+                result_data[i*b_col+k] += a_i_j * b_j_row[k];
             }
         }
     }

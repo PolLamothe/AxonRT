@@ -7,7 +7,7 @@
 
 namespace {
 
-Matrix matmul_naive(const Matrix& a, const Matrix& b) {
+Matrix matmul_v0_naive(const Matrix& a, const Matrix& b) {
     Matrix result(a.row(), b.col());
     for (size_t i = 0; i < a.row(); ++i) {
         for (size_t k = 0; k < b.col(); ++k) {
@@ -19,32 +19,48 @@ Matrix matmul_naive(const Matrix& a, const Matrix& b) {
     return result;
 }
 
+Matrix matmul_v1_loop_order(const Matrix& a, const Matrix& b) {
+    Matrix result(a.row(), b.col());
+    for (size_t i = 0; i < a.row(); ++i) {
+        for (size_t j = 0; j < a.col(); ++j) {
+            const float a_ij = a(i, j);
+            for (size_t k = 0; k < b.col(); ++k) {
+                result(i, k) += a_ij * b(j, k);
+            }
+        }
+    }
+    return result;
+}
+
+template <typename Fn>
+double measure_seconds(Fn&& fn, float& sink) {
+    auto t0 = std::chrono::steady_clock::now();
+    Matrix c = fn();
+    auto t1 = std::chrono::steady_clock::now();
+    sink = c(0, 0);
+    return std::chrono::duration<double>(t1 - t0).count();
+}
+
 void run_bench(size_t n) {
     Matrix a(n, n, 1.0f);
     Matrix b(n, n, 2.0f);
 
     const double flops = 2.0 * static_cast<double>(n) * static_cast<double>(n) * static_cast<double>(n);
 
-    auto t0 = std::chrono::steady_clock::now();
-    Matrix c_naive = matmul_naive(a, b);
-    auto t1 = std::chrono::steady_clock::now();
-
-    auto t2 = std::chrono::steady_clock::now();
-    Matrix c_opt = matmul(a, b);
-    auto t3 = std::chrono::steady_clock::now();
-
-    const double sec_naive = std::chrono::duration<double>(t1 - t0).count();
-    const double sec_opt = std::chrono::duration<double>(t3 - t2).count();
+    float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f;
+    const double t_v0 = measure_seconds([&] { return matmul_v0_naive(a, b); }, s0);
+    const double t_v1 = measure_seconds([&] { return matmul_v1_loop_order(a, b); }, s1);
+    const double t_v2 = measure_seconds([&] { return matmul(a, b); }, s2);
 
     std::cout << std::fixed << std::setprecision(2);
     std::cout << "=== N = " << n << " x " << n << " ===\n";
-    std::cout << "  Naive (i-k-j)          : " << sec_naive * 1000.0 << " ms  ("
-              << (flops / sec_naive / 1e9) << " GFLOPS)\n";
-    std::cout << "  Cache-friendly (i-j-k) : " << sec_opt * 1000.0 << " ms  ("
-              << (flops / sec_opt / 1e9) << " GFLOPS)\n";
-    std::cout << "  Speedup                : " << (sec_naive / sec_opt) << "x\n";
-    // Prevent dead-code elimination and sanity-check both outputs match
-    std::cout << "  Check c(0,0)           : " << c_naive(0, 0) << " vs " << c_opt(0, 0) << "\n\n";
+    std::cout << "  v0 naive (i-k-j, operator())     : " << t_v0 * 1000.0 << " ms  ("
+              << (flops / t_v0 / 1e9) << " GFLOPS)  [1.00x]\n";
+    std::cout << "  v1 loop order (i-j-k, operator()): " << t_v1 * 1000.0 << " ms  ("
+              << (flops / t_v1 / 1e9) << " GFLOPS)  [" << (t_v0 / t_v1) << "x]\n";
+    std::cout << "  v2 raw pointers (i-j-k, SIMD)    : " << t_v2 * 1000.0 << " ms  ("
+              << (flops / t_v2 / 1e9) << " GFLOPS)  [" << (t_v0 / t_v2) << "x]\n";
+    std::cout << "  Check c(0,0)                     : " << s0 << " / " << s1 << " / " << s2 << "\n\n";
 }
 
 }  // namespace
