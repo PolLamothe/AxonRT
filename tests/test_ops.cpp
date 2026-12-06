@@ -58,6 +58,30 @@ void test_matmul() {
         threw = true;
     }
     assert(threw);
+
+    // Check multithreaded matmul matches single-threaded on small & non-multiple sizes
+    Matrix c_mt = matmul_thread(a, b);
+    assert(c_mt.row() == 2 && c_mt.col() == 2);
+    for (size_t i = 0; i < 2; ++i) {
+        for (size_t j = 0; j < 2; ++j) {
+            assert(is_near(c_mt(i, j), c(i, j)));
+        }
+    }
+
+    Matrix ra(137, 53);
+    Matrix rb(53, 71);
+    for (size_t i = 0; i < ra.row(); ++i)
+        for (size_t j = 0; j < ra.col(); ++j)
+            ra(i, j) = static_cast<float>((i * 7 + j * 3) % 11) * 0.1f;
+    for (size_t i = 0; i < rb.row(); ++i)
+        for (size_t j = 0; j < rb.col(); ++j)
+            rb(i, j) = static_cast<float>((i * 5 + j * 13) % 9) * 0.1f;
+
+    Matrix rc_ref = matmul(ra, rb);
+    Matrix rc_mt = matmul_thread(ra, rb);
+    for (size_t i = 0; i < rc_ref.row(); ++i)
+        for (size_t j = 0; j < rc_ref.col(); ++j)
+            assert(is_near(rc_mt(i, j), rc_ref(i, j), 1e-4f));
 }
 
 void test_add_bias() {

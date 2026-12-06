@@ -2,6 +2,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cmath>
+#include <thread>
 
 Matrix matmul(const Matrix& a,const Matrix& b){
     if(a.col() != b.row()){
@@ -25,6 +26,55 @@ Matrix matmul(const Matrix& a,const Matrix& b){
                 result_data[i*b_col+k] += a_i_j * b_j_row[k];
             }
         }
+    }
+
+    return result;
+}
+
+void matmul_calculate_row(
+    const float *a_data,size_t a_row_index,size_t a_col,
+    const float *b_data, size_t b_col,
+    float *result_data
+){
+    for(size_t i = 0;i<a_col;i++){
+        const float a_val = a_data[a_row_index*a_col + i];
+        for(size_t j = 0;j<b_col;j++){
+            result_data[a_row_index*b_col + j] += 
+            a_val * b_data[i*b_col + j];
+        }
+    }
+}
+
+Matrix matmul_thread(const Matrix& a,const Matrix& b){
+    if(a.col() != b.row()){
+        throw std::invalid_argument("The number of columns of the matrix A must be equal to the number of row of the matrix B");
+    }
+
+    const size_t a_row = a.row(),a_col = a.col(),b_col = b.col();
+
+    Matrix result = Matrix(a.row(),b.col());
+
+    float *result_data = result.raw_data();
+
+    const float *a_data = a.raw_data(),*b_data = b.raw_data();
+
+    const size_t threads_number = std::thread::hardware_concurrency();
+
+    std::vector<std::thread> threads;
+
+    for(size_t i = 0;i<threads_number;i++){
+        size_t start = (a_row / threads_number) * i;
+        size_t end   = (i == threads_number - 1) ? a_row : (a_row / threads_number) * (i + 1);
+
+        threads.emplace_back([=]() {
+            for (size_t r = start; r < end; ++r) {
+                matmul_calculate_row(a_data, r, a_col, b_data, b_col, result_data);
+            }
+        });
+    }
+
+    for (auto& th : threads) {
+        th.join();
     }
 
     return result;

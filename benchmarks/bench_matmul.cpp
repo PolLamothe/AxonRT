@@ -47,10 +47,11 @@ void run_bench(size_t n) {
 
     const double flops = 2.0 * static_cast<double>(n) * static_cast<double>(n) * static_cast<double>(n);
 
-    float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f;
+    float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
     const double t_v0 = measure_seconds([&] { return matmul_v0_naive(a, b); }, s0);
     const double t_v1 = measure_seconds([&] { return matmul_v1_loop_order(a, b); }, s1);
     const double t_v2 = measure_seconds([&] { return matmul(a, b); }, s2);
+    const double t_v3 = measure_seconds([&] { return matmul_thread(a, b); }, s3);
 
     std::cout << std::fixed << std::setprecision(2);
     std::cout << "=== N = " << n << " x " << n << " ===\n";
@@ -60,7 +61,9 @@ void run_bench(size_t n) {
               << (flops / t_v1 / 1e9) << " GFLOPS)  [" << (t_v0 / t_v1) << "x]\n";
     std::cout << "  v2 raw pointers (i-j-k, SIMD)    : " << t_v2 * 1000.0 << " ms  ("
               << (flops / t_v2 / 1e9) << " GFLOPS)  [" << (t_v0 / t_v2) << "x]\n";
-    std::cout << "  Check c(0,0)                     : " << s0 << " / " << s1 << " / " << s2 << "\n\n";
+    std::cout << "  v3 multithreaded (std::thread)   : " << t_v3 * 1000.0 << " ms  ("
+              << (flops / t_v3 / 1e9) << " GFLOPS)  [" << (t_v0 / t_v3) << "x]\n";
+    std::cout << "  Check c(0,0)                     : " << s0 << " / " << s1 << " / " << s2 << " / " << s3 << "\n\n";
 }
 
 }  // namespace
