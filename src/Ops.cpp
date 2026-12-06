@@ -80,3 +80,27 @@ Matrix softmax(const Matrix& x){
 
     return result;
 }
+
+Matrix tanh_op(const Matrix& x){
+    Matrix result = x;
+
+    for(size_t i = 0;i<x.row();i++){
+        for(size_t j = 0;j<x.col();j++){
+            result(i,j) = std::tanh(x(i,j));
+        }
+    }
+
+    return result;
+}
+
+Matrix sigmoid(const Matrix& x){
+    Matrix result = x;
+
+    for(size_t i = 0;i<x.row();i++){
+        for(size_t j = 0;j<x.col();j++){
+            result(i,j) = 1.0f / (1.0f + std::exp(-x(i,j)));
+        }
+    }
+
+    return result;
+}

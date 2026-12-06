@@ -1,0 +1,3 @@
+[submodule "external/Neural-Network-Scratch"]
+	path = external/Neural-Network-Scratch
+	url = https://github.com/PolLamothe/Neural-Network-Scratch.git

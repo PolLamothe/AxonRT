@@ -2,6 +2,7 @@
 #include <vector>
 #include <cstddef>
 #include <ostream>
+#include <istream>
 
 class Matrix{
     private:
@@ -20,3 +21,5 @@ class Matrix{
 };
 
 std::ostream& operator<<(std::ostream& os,const Matrix& matrix);
+
+Matrix load_matrix(std::istream& in);

@@ -105,6 +105,23 @@ void test_softmax() {
     }
 }
 
+void test_tanh_and_sigmoid() {
+    Matrix x(1, 3);
+    x(0, 0) = -1.0f;
+    x(0, 1) = 0.0f;
+    x(0, 2) = 1.0f;
+
+    Matrix t = tanh_op(x);
+    assert(is_near(t(0, 0), -0.76159416f));
+    assert(is_near(t(0, 1), 0.0f));
+    assert(is_near(t(0, 2), 0.76159416f));
+
+    Matrix s = sigmoid(x);
+    assert(is_near(s(0, 0), 0.26894142f));
+    assert(is_near(s(0, 1), 0.5f));
+    assert(is_near(s(0, 2), 0.73105858f));
+}
+
 }  // namespace
 
 int main() {
@@ -113,6 +130,7 @@ int main() {
     test_add_bias();
     test_relu();
     test_softmax();
+    test_tanh_and_sigmoid();
     std::cout << "All V0 ops tests passed!\n";
     return 0;
 }
