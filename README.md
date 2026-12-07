@@ -9,8 +9,8 @@ I wanted to understand what actually happens under the hood when running a neura
 ## Current plan
 
 - **V0 (done):** Basic dynamic `Matrix` class, `matmul`, `add_bias`, `relu`, `softmax`, `tanh`, and `sigmoid`, binary weight loading, and a 2-layer MNIST MLP exported from my [Neural-Network-Scratch](https://github.com/PolLamothe/Neural-Network-Scratch) repo verified against Python (`max error < 1e-5`).
-- **V1 (next):** Clean project structure with CMake, sanitizers (ASan/UBSan), and layer/model abstractions.
-- **Later:** CPU optimization (inlining/raw access, cache blocking, multithreading, SIMD), `mmap` loading, and GPU acceleration with CUDA.
+- **V1 (in progress):** CMake build with sanitizers (ASan/UBSan) and CTest (done), plus `Linear` / `Model` layer abstractions.
+- **Later:** Further CPU optimization (matrix packing, register blocking), `mmap` loading, and GPU acceleration with CUDA.
 
 ## Quick start
 
@@ -27,12 +27,19 @@ If you already cloned without `--recurse-submodules`:
 git submodule update --init --recursive
 ```
 
-Run the unit tests and MNIST parity check:
+Export the MNIST weights and run all tests with sanitizers:
 
 ```bash
-mkdir -p build
 python3 scripts/export_mnist.py
+cmake -B build -DCMAKE_BUILD_TYPE=Debug -DAXONRT_SANITIZERS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
 
-clang++ -std=c++20 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -Iinclude src/Matrix.cpp src/Ops.cpp tests/test_ops.cpp -o build/test_ops && ./build/test_ops
-clang++ -std=c++20 -Wall -Wextra -Wpedantic -fsanitize=address,undefined -Iinclude src/Matrix.cpp src/Ops.cpp tests/test_mnist_parity.cpp -o build/test_mnist_parity && ./build/test_mnist_parity
+Build and run the `matmul` benchmark in Release mode (see [benchmarks/README.md](benchmarks/README.md) for results):
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DAXONRT_SANITIZERS=OFF
+cmake --build build
+./build/bench_matmul
 ```
