@@ -1,11 +1,12 @@
 #include "Matrix.hpp"
-#include "Ops.hpp"
+#include "Model.hpp"
 
 #include <cassert>
 #include <cmath>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 int main() {
     std::ifstream weights_file("build/mnist_weights.bin", std::ios::binary);
@@ -26,9 +27,11 @@ int main() {
     Matrix x = load_matrix(sample_file);
     Matrix expected = load_matrix(sample_file);
 
-    // Forward pass: 784 -> 100 (Tanh) -> 10 (Sigmoid)
-    Matrix h = tanh_op(add_bias(matmul(x, w1), b1));
-    Matrix out = sigmoid(add_bias(matmul(h, w2), b2));
+    // Forward pass via Model: 784 -> 100 (Tanh) -> 10 (Sigmoid)
+    Model model;
+    model.add_layer(Linear(std::move(w1), std::move(b1), Activation::Tanh));
+    model.add_layer(Linear(std::move(w2), std::move(b2), Activation::Sigmoid));
+    Matrix out = model.forward(x);
 
     assert(out.row() == expected.row() && out.col() == expected.col());
 

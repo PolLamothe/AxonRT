@@ -9,7 +9,7 @@ I wanted to understand what actually happens under the hood when running a neura
 ## Current plan
 
 - **V0 (done):** Basic dynamic `Matrix` class, `matmul`, `add_bias`, `relu`, `softmax`, `tanh`, and `sigmoid`, binary weight loading, and a 2-layer MNIST MLP exported from my [Neural-Network-Scratch](https://github.com/PolLamothe/Neural-Network-Scratch) repo verified against Python (`max error < 1e-5`).
-- **V1 (in progress):** CMake build with sanitizers (ASan/UBSan) and CTest (done), plus `Linear` / `Model` layer abstractions.
+- **V1 (done):** CMake build with sanitizers (ASan/UBSan) and CTest, plus `Linear` and `Model` abstractions.
 - **Later:** Further CPU optimization (matrix packing, register blocking), `mmap` loading, and GPU acceleration with CUDA.
 
 ## Quick start

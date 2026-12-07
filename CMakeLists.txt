@@ -13,6 +13,7 @@ find_package(Threads REQUIRED)
 add_library(axonrt
     src/Matrix.cpp
     src/Ops.cpp
+    src/Model.cpp
 )
 
 target_include_directories(axonrt PUBLIC
