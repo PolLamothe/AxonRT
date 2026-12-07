@@ -80,6 +80,62 @@ Matrix matmul_thread(const Matrix& a,const Matrix& b){
     return result;
 }
 
+void matmul_tiled_rows(
+    const float *a_data,size_t a_col,
+    const float *b_data, size_t b_col,
+    const size_t row_start, const size_t row_end,
+    float *result_data,const size_t BS = 64
+){
+    for(size_t ii = row_start;ii<row_end;ii += BS){
+        for(size_t kk = 0;kk < b_col;kk += BS){
+            for(size_t jj = 0;jj<a_col;jj += BS){
+                size_t i_max = std::min(ii+BS,row_end);
+                size_t j_max = std::min(jj+BS,a_col);
+                size_t k_max = std::min(kk+BS,b_col);
+                for(size_t i = ii;i<i_max;i++){
+                    for(size_t j = jj;j<j_max;j++){
+                        const float a_i_j = a_data[i*a_col+j];
+                        for(size_t k = kk;k<k_max;k++){
+                            result_data[i*b_col + k] += a_i_j * b_data[j * b_col + k];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+Matrix matmul_tiled_thread(const Matrix& a,const Matrix& b){
+    if(a.col() != b.row()){
+        throw std::invalid_argument("The number of columns of the matrix A must be equal to the number of row of the matrix B");
+    }
+
+    const size_t a_row = a.row(),a_col = a.col(),b_col = b.col();
+
+    Matrix result = Matrix(a.row(),b.col());
+
+    float *result_data = result.raw_data();
+
+    const float *a_data = a.raw_data(),*b_data = b.raw_data();
+
+    const size_t threads_number = std::thread::hardware_concurrency();
+
+    std::vector<std::thread> threads;
+
+    for(size_t i = 0;i<threads_number;i++){
+        size_t start = (a_row / threads_number) * i;
+        size_t end   = (i == threads_number - 1) ? a_row : (a_row / threads_number) * (i + 1);
+
+        threads.emplace_back(matmul_tiled_rows, a_data, a_col, b_data, b_col, start, end, result_data, size_t(64));
+    }
+
+    for (auto& th : threads) {
+        th.join();
+    }
+
+    return result;
+}
+
 Matrix add_bias(const Matrix& x, const Matrix& bias){
     if(bias.row() != 1){
         throw std::invalid_argument("The bias matrix must have only 1 row");

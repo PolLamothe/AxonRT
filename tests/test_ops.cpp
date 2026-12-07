@@ -79,9 +79,13 @@ void test_matmul() {
 
     Matrix rc_ref = matmul(ra, rb);
     Matrix rc_mt = matmul_thread(ra, rb);
-    for (size_t i = 0; i < rc_ref.row(); ++i)
-        for (size_t j = 0; j < rc_ref.col(); ++j)
+    Matrix rc_tiled = matmul_tiled_thread(ra, rb);
+    for (size_t i = 0; i < rc_ref.row(); ++i) {
+        for (size_t j = 0; j < rc_ref.col(); ++j) {
             assert(is_near(rc_mt(i, j), rc_ref(i, j), 1e-4f));
+            assert(is_near(rc_tiled(i, j), rc_ref(i, j), 1e-4f));
+        }
+    }
 }
 
 void test_add_bias() {

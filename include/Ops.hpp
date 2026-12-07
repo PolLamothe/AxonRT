@@ -5,6 +5,8 @@ Matrix matmul(const Matrix& a,const Matrix& b);
 
 Matrix matmul_thread(const Matrix& a,const Matrix& b);
 
+Matrix matmul_tiled_thread(const Matrix& a,const Matrix& b);
+
 Matrix add_bias(const Matrix& x, const Matrix& bias);
 
 Matrix relu(const Matrix& x);
