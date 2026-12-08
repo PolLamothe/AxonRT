@@ -14,10 +14,12 @@ class Conv2D : public Layer3D{
     private:
         std::vector<Tensor3D> kernels_;
         std::vector<float> bias_;
+        size_t stride_;
+        size_t padding_;
         size_t pad_after_;
     public:
-        Conv2D(std::vector<Tensor3D> kernels, std::vector<float> bias, size_t pad_after):
-            kernels_(std::move(kernels)),bias_(std::move(bias)),pad_after_(std::move(pad_after)){};
+        Conv2D(std::vector<Tensor3D> kernels, std::vector<float> bias, size_t stride = 1, size_t padding = 0, size_t pad_after = 0):
+            kernels_(std::move(kernels)),bias_(std::move(bias)),stride_(stride),padding_(padding),pad_after_(pad_after){};
         Tensor3D forward(const Tensor3D& input) const override;
 };
 
@@ -47,8 +49,9 @@ class BatchNorm2D : public Layer3D{
 class MaxPool2D : public Layer3D{
     private:
         size_t pool_size_;
+        size_t stride_;
     public:
-        MaxPool2D(size_t pool_size) : pool_size_(pool_size){};
+        MaxPool2D(size_t pool_size,size_t stride = 0) : pool_size_(pool_size),stride_(stride){};
         Tensor3D forward(const Tensor3D& input) const override;
 };
 

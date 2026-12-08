@@ -34,3 +34,19 @@ clang++ -std=c++20 -O3 -Iinclude src/Matrix.cpp src/Ops.cpp benchmarks/bench_mat
   - Tiling beats `v3` on `256 × 256` (+12%, 91 GFLOPS) and `512 × 512` (+22%, 87 GFLOPS), but loses on `1024 × 1024` and `2048 × 2048` (76–79 GFLOPS vs 91–108 GFLOPS).
   - Why: on power-of-two widths (`1024` = 4 KB/row, `2048` = 8 KB/row), strided tile rows without **matrix packing** suffer L1 cache set associativity conflicts and shorter inner loops (`64`) disrupt the hardware prefetcher, while Apple Silicon's large L2 cache (12–16 MB) already absorbs most of `B` for `v3`'s linear streaming.
   - Takeaway: simple 6-loop tiling without packing/register blocking is not a guaranteed win on Apple Silicon; keeping `v3` as the fastest large-matrix path until matrix packing is implemented.
+
+## AlexNet end-to-end inference (CPU, 224×224, 61M params)
+
+Measured on Apple Silicon in Release mode (`-O3`), single image (`3 × 224 × 224`), verified against pretrained `torchvision` AlexNet (`max abs error: 3.81e-6`):
+
+```bash
+python3 scripts/export_alexnet.py
+cmake -B build_release -DCMAKE_BUILD_TYPE=Release
+cmake --build build_release --target alexnet_infer
+./build_release/alexnet_infer
+```
+
+| Implementation | Inference time | vs PyTorch CPU | Notes |
+| :--- | :---: | :---: | :--- |
+| PyTorch CPU (`torch 2.15`, reference) | 17.85 ms | 1.0x | Multi-threaded BLAS / QNNPACK |
+| AxonRT v0 (naive 6-loop `conv2d`, single-threaded) | 717.58 ms | 0.025x (40.2x slower) | Baseline before `im2col + matmul` |

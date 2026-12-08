@@ -4,6 +4,7 @@ GEMINI.md
 
 # Build artifacts
 build/
+build_release/
 *.o
 *.obj
 *.exe
@@ -20,3 +21,4 @@ build/
 # Python
 __pycache__/
 *.pyc
+.venv/

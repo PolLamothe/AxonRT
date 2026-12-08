@@ -16,36 +16,45 @@ Tensor3D relu(const Tensor3D& tensor){
     return result;
 }
 
-Tensor3D max_pool2d(const Tensor3D& x, size_t pool_size){
+Tensor3D max_pool2d(const Tensor3D& x, size_t pool_size,size_t stride){
+    if(stride == 0){
+        stride = pool_size;
+    }
     if(pool_size == 0){
         throw std::invalid_argument("The pool size must be greater than 0");
     }
-    if(x.height()%pool_size != 0){
-        throw std::invalid_argument("The pool size must divide the height");
+    if(pool_size > x.height()){
+        throw std::invalid_argument("The pool size must be less than or equal to the height");
     }
-    if(x.width()%pool_size != 0){
-        throw std::invalid_argument("The pool size must divide the width");
+    if(pool_size > x.width()){
+        throw std::invalid_argument("The pool size must be less than or equal to the width");
     }
 
     const size_t C = x.channels();
     const size_t H = x.height();
     const size_t W = x.width();
-    const size_t out_h = H / pool_size;
-    const size_t out_w = W / pool_size;
+    const size_t out_h = (H - pool_size)/stride + 1;
+    const size_t out_w = (W - pool_size)/stride +1;
 
     const float* x_data = x.raw_data();
 
-    Tensor3D result(C, out_h, out_w, -std::numeric_limits<float>::infinity());
+    Tensor3D result(C, out_h, out_w);
     float* result_data = result.raw_data();
 
     for(size_t c = 0; c < C; c++){
-        for(size_t h = 0; h < H; h++){
-            const size_t corresponding_row = h / pool_size;
-            const float* x_row = x_data + c * H * W + h * W;
-            float* res_row = result_data + c * out_h * out_w + corresponding_row * out_w;
-            for(size_t w = 0; w < W; w++){
-                const size_t corresponding_col = w / pool_size;
-                res_row[corresponding_col] = std::max(x_row[w], res_row[corresponding_col]);
+        const float* x_channel = x_data + c * H * W;
+        float* res_channel = result_data + c * out_h * out_w;
+        for(size_t oh = 0; oh < out_h; oh++){
+            float* res_row = res_channel + oh * out_w;
+            for(size_t ow = 0; ow < out_w; ow++){
+                float max_val = -std::numeric_limits<float>::infinity();
+                for(size_t ph = 0; ph < pool_size; ph++){
+                    const float* x_row = x_channel + (oh * stride + ph) * W;
+                    for(size_t pw = 0; pw < pool_size; pw++){
+                        max_val = std::max(max_val, x_row[ow * stride + pw]);
+                    }
+                }
+                res_row[ow] = max_val;
             }
         }
     }
@@ -95,72 +104,92 @@ Tensor3D conv2d(
     const Tensor3D& x,
     const std::vector<Tensor3D>& kernels,
     const std::vector<float>& bias,
+    size_t stride,
+    size_t padding,
     size_t pad_after){
+    if(stride == 0){
+        throw std::invalid_argument("The stride must be greater than 0");
+    }
     if(kernels.empty()){
         throw std::invalid_argument("The kernels vector can't be empty");
     }
     if(bias.size() != kernels.size()){
-        throw std::invalid_argument("There must be has much bias tensor as kernels tensor");
+        throw std::invalid_argument("There must be as many bias values as kernels");
     }
 
-    size_t K_h = kernels[0].height();
-    size_t K_w = kernels[0].width();
+    const size_t C = x.channels();
+    const size_t H = x.height();
+    const size_t W = x.width();
+    const size_t K_h = kernels[0].height();
+    const size_t K_w = kernels[0].width();
 
-    if(K_h == 0){
-        throw std::invalid_argument("The kernels hight must be greater than 0");
+    if(K_h == 0 || K_w == 0){
+        throw std::invalid_argument("The kernel dimensions must be greater than 0");
     }
-    if(K_w == 0){
-        throw std::invalid_argument("The kernels width must be graeter than 0");
+    if(K_h > H + 2 * padding){
+        throw std::invalid_argument("The kernel height must be less than or equal to the padded input height");
     }
-    if(K_h > x.height()){
-        throw std::invalid_argument("The kernels height must be inferior or equal to the input tensor height");
-    }
-    if(K_w > x.width()){
-        throw std::invalid_argument("The kernels width must be inferior or equal to the input tensor height");
+    if(K_w > W + 2 * padding){
+        throw std::invalid_argument("The kernel width must be less than or equal to the padded input width");
     }
     for(const Tensor3D& kernel : kernels){
-        if(kernel.channels() != x.channels()){
-            throw std::invalid_argument("All the kernels must have as much channels as the input tensor");
+        if(kernel.channels() != C){
+            throw std::invalid_argument("All the kernels must have as many channels as the input tensor");
         }
-        if(kernel.height() != K_h){
-            throw std::invalid_argument("All the kernels must have the same height");
-        }
-        if(kernel.width() != K_w){
-            throw std::invalid_argument("All the kernels must have the same width");
+        if(kernel.height() != K_h || kernel.width() != K_w){
+            throw std::invalid_argument("All the kernels must have the same spatial dimensions");
         }
     }
-    const size_t F = kernels.size();
 
-    const size_t valid_h = x.height() - K_h + 1;
-    const size_t valid_w = x.width() - K_w + 1;
+    Tensor3D padded(0, 0, 0);
+    const Tensor3D* src = &x;
+    if(padding > 0){
+        const size_t pad_h = H + 2 * padding;
+        const size_t pad_w = W + 2 * padding;
+        padded = Tensor3D(C, pad_h, pad_w);
+        const float* x_raw = x.raw_data();
+        float* pad_raw = padded.raw_data();
+        for(size_t c = 0; c < C; c++){
+            const float* x_ch = x_raw + c * H * W;
+            float* pad_ch = pad_raw + c * pad_h * pad_w;
+            for(size_t h = 0; h < H; h++){
+                std::copy(x_ch + h * W, x_ch + (h + 1) * W, pad_ch + (h + padding) * pad_w + padding);
+            }
+        }
+        src = &padded;
+    }
+
+    const size_t F = kernels.size();
+    const size_t src_h = src->height();
+    const size_t src_w = src->width();
+    const size_t valid_h = (src_h - K_h) / stride + 1;
+    const size_t valid_w = (src_w - K_w) / stride + 1;
 
     Tensor3D result(F, valid_h + 2 * pad_after, valid_w + 2 * pad_after);
 
-    const float* x_data = x.raw_data();
-
+    const float* src_data = src->raw_data();
     float* result_data = result.raw_data();
+    const size_t out_h = result.height();
+    const size_t out_w = result.width();
 
-    for(size_t f = 0; f < F; f++){//for each output channels
-        const Tensor3D& current_kernel = kernels[f];
-        const float* current_kernel_data = current_kernel.raw_data();
-        float* result_channel = &result_data[f*result.width()*result.height()];
+    for(size_t f = 0; f < F; f++){
+        const float* current_kernel_data = kernels[f].raw_data();
+        float* result_channel = result_data + f * out_h * out_w;
         for(size_t oh = 0; oh < valid_h; oh++){
             for(size_t ow = 0; ow < valid_w; ow++){
-                
                 float sum = bias[f];
-                for(size_t c = 0; c < x.channels(); c++){
-                    const float* current_channel = &x_data[c * x.width() * x.height()];
+                for(size_t c = 0; c < C; c++){
+                    const float* current_channel = src_data + c * src_h * src_w;
                     const float* k_channel = current_kernel_data + c * K_h * K_w;
                     for(size_t kh = 0; kh < K_h; kh++){
-                        const float* current_row = &current_channel[(oh + kh) * x.width()];
+                        const float* current_row = current_channel + (oh * stride + kh) * src_w;
                         const float* k_row = k_channel + kh * K_w;
                         for(size_t kw = 0; kw < K_w; kw++){
-                            sum += current_row[ow + kw] * k_row[kw];
+                            sum += current_row[ow * stride + kw] * k_row[kw];
                         }
                     }
                 }
-                result_channel[(oh+pad_after)*result.width()+ow+pad_after] = sum;
-            
+                result_channel[(oh + pad_after) * out_w + ow + pad_after] = sum;
             }
         }
     }

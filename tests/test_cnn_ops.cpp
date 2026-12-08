@@ -78,9 +78,45 @@ void test_max_pool2d() {
     assert(is_near(y(1, 1, 0), -1.0f));
     assert(is_near(y(1, 1, 1), -10.0f));
 
+    // Overlapping pooling (AlexNet style: pool_size = 3, stride = 2 on 5x5 -> 2x2)
+    Tensor3D x5(1, 5, 5);
+    const float ch5[5][5] = {
+        {1.0f, 2.0f, 3.0f, 1.0f, 0.0f},
+        {0.0f, 4.0f, 2.0f, 5.0f, 1.0f},
+        {2.0f, 1.0f, 9.0f, 2.0f, 3.0f},
+        {3.0f, 0.0f, 1.0f, 6.0f, 4.0f},
+        {1.0f, 8.0f, 2.0f, 3.0f, 7.0f},
+    };
+    for (size_t h = 0; h < 5; ++h) {
+        for (size_t w = 0; w < 5; ++w) {
+            x5(0, h, w) = ch5[h][w];
+        }
+    }
+    Tensor3D y5 = max_pool2d(x5, 3, 2);
+    assert(y5.channels() == 1 && y5.height() == 2 && y5.width() == 2);
+    // Center pixel (2,2) = 9.0 is shared by all 4 overlapping 3x3 windows
+    assert(is_near(y5(0, 0, 0), 9.0f));
+    assert(is_near(y5(0, 0, 1), 9.0f));
+    assert(is_near(y5(0, 1, 0), 9.0f));
+    assert(is_near(y5(0, 1, 1), 9.0f));
+
+    // Distinct max per overlapping window (pool_size = 3, stride = 2 on 5x5)
+    x5(0, 2, 2) = 0.0f;
+    Tensor3D y5_distinct = max_pool2d(x5, 3, 2);
+    assert(is_near(y5_distinct(0, 0, 0), 4.0f));
+    assert(is_near(y5_distinct(0, 0, 1), 5.0f));
+    assert(is_near(y5_distinct(0, 1, 0), 8.0f));
+    assert(is_near(y5_distinct(0, 1, 1), 7.0f));
+
+    // Non-divisible size (floor behavior like PyTorch: (4 - 3) / 2 + 1 = 1)
+    Tensor3D y_floor = max_pool2d(x, 3, 2);
+    assert(y_floor.channels() == 2 && y_floor.height() == 1 && y_floor.width() == 1);
+    assert(is_near(y_floor(0, 0, 0), 7.0f));
+    assert(is_near(y_floor(1, 0, 0), -1.0f));
+
     expect_invalid_arg([&]() { (void)max_pool2d(x, 0); });
-    expect_invalid_arg([&]() { (void)max_pool2d(Tensor3D(1, 3, 4), 2); });
-    expect_invalid_arg([&]() { (void)max_pool2d(Tensor3D(1, 4, 3), 2); });
+    expect_invalid_arg([&]() { (void)max_pool2d(Tensor3D(1, 2, 4), 3); });
+    expect_invalid_arg([&]() { (void)max_pool2d(Tensor3D(1, 4, 2), 3); });
 }
 
 void test_batch_norm2d() {
@@ -146,7 +182,7 @@ void test_conv2d_correlation_and_pad_after() {
     const std::vector<float> bias = {10.0f};
 
     // Without pad_after
-    Tensor3D y = conv2d(x, kernels, bias, 0);
+    Tensor3D y = conv2d(x, kernels, bias, 1, 0, 0);
     assert(y.channels() == 1 && y.height() == 2 && y.width() == 2);
     assert(is_near(y(0, 0, 0), 47.0f));
     assert(is_near(y(0, 0, 1), 57.0f));
@@ -154,7 +190,7 @@ void test_conv2d_correlation_and_pad_after() {
     assert(is_near(y(0, 1, 1), 87.0f));
 
     // With pad_after = 1 (matches Neural-Network-Scratch ConvolutionalLayer)
-    Tensor3D y_pad = conv2d(x, kernels, bias, 1);
+    Tensor3D y_pad = conv2d(x, kernels, bias, 1, 0, 1);
     assert(y_pad.channels() == 1 && y_pad.height() == 4 && y_pad.width() == 4);
     assert(is_near(y_pad(0, 1, 1), 47.0f));
     assert(is_near(y_pad(0, 1, 2), 57.0f));
@@ -201,12 +237,49 @@ void test_conv2d_multichannel_multifilter() {
     }
 }
 
+void test_conv2d_stride_and_padding() {
+    // 1x4x4 input with values 1..16
+    Tensor3D x(1, 4, 4);
+    float v = 1.0f;
+    for (size_t h = 0; h < 4; ++h) {
+        for (size_t w = 0; w < 4; ++w) {
+            x(0, h, w) = v++;
+        }
+    }
+
+    // 1x3x3 all-ones kernel, bias = 0
+    Tensor3D k(1, 3, 3, 1.0f);
+
+    // padding = 1, stride = 1 -> same size (4x4)
+    Tensor3D y_same = conv2d(x, {k}, {0.0f}, 1, 1);
+    assert(y_same.channels() == 1 && y_same.height() == 4 && y_same.width() == 4);
+    // Top-left corner sums {1,2,5,6} = 14
+    assert(is_near(y_same(0, 0, 0), 14.0f));
+    // Center (1,1) sums 3x3 starting at (0,0): 1+2+3+5+6+7+9+10+11 = 54
+    assert(is_near(y_same(0, 1, 1), 54.0f));
+    // Bottom-right corner sums {11,12,15,16} = 54
+    assert(is_near(y_same(0, 3, 3), 54.0f));
+
+    // padding = 1, stride = 2 -> (4 + 2 - 3)/2 + 1 = 2x2
+    Tensor3D y_strided = conv2d(x, {k}, {0.0f}, 2, 1);
+    assert(y_strided.channels() == 1 && y_strided.height() == 2 && y_strided.width() == 2);
+    // (0,0) -> same as y_same(0,0) = 14
+    assert(is_near(y_strided(0, 0, 0), 14.0f));
+    // (0,1) -> same as y_same(0,2) = 2+3+4+6+7+8 = 30
+    assert(is_near(y_strided(0, 0, 1), 30.0f));
+    // (1,0) -> same as y_same(2,0) = 5+6+9+10+13+14 = 57
+    assert(is_near(y_strided(0, 1, 0), 57.0f));
+    // (1,1) -> same as y_same(2,2) = 6+7+8+10+11+12+14+15+16 = 99
+    assert(is_near(y_strided(0, 1, 1), 99.0f));
+}
+
 void test_conv2d_errors() {
     Tensor3D x(2, 3, 3, 1.0f);
     Tensor3D k_valid(2, 2, 2, 1.0f);
 
     expect_invalid_arg([&]() { (void)conv2d(x, {}, {}); });
     expect_invalid_arg([&]() { (void)conv2d(x, {k_valid}, {}); });
+    expect_invalid_arg([&]() { (void)conv2d(x, {k_valid}, {0.0f}, 0); });
     expect_invalid_arg([&]() { (void)conv2d(x, {Tensor3D(1, 2, 2)}, {0.0f}); });
     expect_invalid_arg([&]() { (void)conv2d(x, {Tensor3D(2, 4, 2)}, {0.0f}); });
     expect_invalid_arg([&]() { (void)conv2d(x, {k_valid, Tensor3D(2, 3, 2)}, {0.0f, 0.0f}); });
@@ -220,6 +293,7 @@ int main() {
     test_batch_norm2d();
     test_conv2d_correlation_and_pad_after();
     test_conv2d_multichannel_multifilter();
+    test_conv2d_stride_and_padding();
     test_conv2d_errors();
     std::cout << "All CnnOps tests passed!\n";
     return 0;

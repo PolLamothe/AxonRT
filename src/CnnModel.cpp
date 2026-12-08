@@ -2,7 +2,7 @@
 #include "CnnOps.hpp"
 
 Tensor3D Conv2D::forward(const Tensor3D& input) const{
-    return conv2d(input,kernels_,bias_,pad_after_);
+    return conv2d(input, kernels_, bias_, stride_, padding_, pad_after_);
 }
 
 Tensor3D ReLU3D::forward(const Tensor3D& input) const{
@@ -14,7 +14,7 @@ Tensor3D BatchNorm2D::forward(const Tensor3D& input) const{
 }
 
 Tensor3D MaxPool2D::forward(const Tensor3D& input) const{
-    return max_pool2d(input,pool_size_);
+    return max_pool2d(input,pool_size_,stride_);
 }
 
 void CnnModel::add_conv_layer(std::unique_ptr<Layer3D> layer){

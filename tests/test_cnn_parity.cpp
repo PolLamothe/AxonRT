@@ -66,7 +66,7 @@ std::unique_ptr<Conv2D> load_conv2d(std::istream& in, size_t pad_after) {
 
     const uint32_t bias_len = read_u32(in);
     std::vector<float> bias = read_floats(in, bias_len);
-    return std::make_unique<Conv2D>(std::move(kernels), std::move(bias), pad_after);
+    return std::make_unique<Conv2D>(std::move(kernels), std::move(bias), 1, 0, pad_after);
 }
 
 std::unique_ptr<BatchNorm2D> load_batch_norm2d(std::istream& in) {
