@@ -12,25 +12,6 @@ bool is_near(float a, float b, float eps = 1e-5f) {
     return std::fabs(a - b) < eps;
 }
 
-void test_matrix() {
-    Matrix m(2, 3, 1.5f);
-    assert(m.row() == 2);
-    assert(m.col() == 3);
-    assert(is_near(m(0, 0), 1.5f));
-    assert(is_near(m(1, 2), 1.5f));
-
-    m(1, 2) = 4.0f;
-    assert(is_near(m(1, 2), 4.0f));
-
-    bool threw = false;
-    try {
-        (void)m(2, 0);
-    } catch (const std::invalid_argument&) {
-        threw = true;
-    }
-    assert(threw);
-}
-
 void test_matmul() {
     // A (2x3) = [[1, 2, 3], [4, 5, 6]]
     Matrix a(2, 3);
@@ -153,12 +134,11 @@ void test_tanh_and_sigmoid() {
 }  // namespace
 
 int main() {
-    test_matrix();
     test_matmul();
     test_add_bias();
     test_relu();
     test_softmax();
     test_tanh_and_sigmoid();
-    std::cout << "All V0 ops tests passed!\n";
+    std::cout << "All ops tests passed!\n";
     return 0;
 }

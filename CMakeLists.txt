@@ -14,6 +14,7 @@ add_library(axonrt
     src/Matrix.cpp
     src/Ops.cpp
     src/Model.cpp
+    src/Tensor3D.cpp
 )
 
 target_include_directories(axonrt PUBLIC
@@ -36,13 +37,11 @@ endif()
 # Tests
 enable_testing()
 
-add_executable(test_ops tests/test_ops.cpp)
-target_link_libraries(test_ops PRIVATE axonrt)
-add_test(NAME test_ops COMMAND test_ops WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-
-add_executable(test_mnist_parity tests/test_mnist_parity.cpp)
-target_link_libraries(test_mnist_parity PRIVATE axonrt)
-add_test(NAME test_mnist_parity COMMAND test_mnist_parity WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+foreach(test_name IN ITEMS test_matrix test_tensor3d test_ops test_model test_mnist_parity)
+    add_executable(${test_name} tests/${test_name}.cpp)
+    target_link_libraries(${test_name} PRIVATE axonrt)
+    add_test(NAME ${test_name} COMMAND ${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+endforeach()
 
 # Benchmarks
 add_executable(bench_matmul benchmarks/bench_matmul.cpp)
