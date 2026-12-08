@@ -10,13 +10,13 @@ I wanted to understand what actually happens under the hood when running a neura
 
 - **V0 (done):** Basic dynamic `Matrix` class, `matmul`, `add_bias`, `relu`, `softmax`, `tanh`, and `sigmoid`, binary weight loading, and a 2-layer MNIST MLP exported from my [Neural-Network-Scratch](https://github.com/PolLamothe/Neural-Network-Scratch) repo verified against Python (`max error < 1e-5`).
 - **V1 (done):** CMake build with sanitizers (ASan/UBSan) and CTest, plus `Linear` and `Model` abstractions.
-- **V2 (in progress):** CNN support — `Tensor3D` (CHW layout + `flatten`), `conv2d`, `batch_norm2d`, `max_pool2d`, and `relu`, working toward full CNN parity with [Neural-Network-Scratch](https://github.com/PolLamothe/Neural-Network-Scratch).
+- **V2 (done):** CNN support — `Tensor3D` (CHW layout + `flatten`), `conv2d`, `batch_norm2d`, `max_pool2d`, `relu`, polymorphic `Layer3D` / `CnnModel`, and full CNN parity against [Neural-Network-Scratch](https://github.com/PolLamothe/Neural-Network-Scratch) (`max error < 1e-6`, ~81x faster than Python).
 - **V3 (planned):** Run a pretrained **AlexNet** (ImageNet, 224×224) end-to-end by adding standard padding and stride support, plus `im2col + matmul` optimization for convolutions.
 - **Later:** Further CPU optimization (matrix packing, register blocking), `mmap` loading, and GPU acceleration with CUDA.
 
 ## Quick start
 
-Clone with the submodule (used to export weights from the trained MNIST model):
+Clone with the submodule (used to export weights from the reference Python models):
 
 ```bash
 git clone --recurse-submodules https://github.com/PolLamothe/AxonRT.git
@@ -29,10 +29,11 @@ If you already cloned without `--recurse-submodules`:
 git submodule update --init --recursive
 ```
 
-Export the MNIST weights and run all tests with sanitizers:
+Export the reference weights and run all tests with sanitizers:
 
 ```bash
 python3 scripts/export_mnist.py
+python3 scripts/export_cnn.py
 cmake -B build -DCMAKE_BUILD_TYPE=Debug -DAXONRT_SANITIZERS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
