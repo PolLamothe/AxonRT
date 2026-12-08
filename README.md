@@ -10,6 +10,8 @@ I wanted to understand what actually happens under the hood when running a neura
 
 - **V0 (done):** Basic dynamic `Matrix` class, `matmul`, `add_bias`, `relu`, `softmax`, `tanh`, and `sigmoid`, binary weight loading, and a 2-layer MNIST MLP exported from my [Neural-Network-Scratch](https://github.com/PolLamothe/Neural-Network-Scratch) repo verified against Python (`max error < 1e-5`).
 - **V1 (done):** CMake build with sanitizers (ASan/UBSan) and CTest, plus `Linear` and `Model` abstractions.
+- **V2 (in progress):** CNN support — `Tensor3D` (CHW layout + `flatten`), `conv2d`, `batch_norm2d`, `max_pool2d`, and `relu`, working toward full CNN parity with [Neural-Network-Scratch](https://github.com/PolLamothe/Neural-Network-Scratch).
+- **V3 (planned):** Run a pretrained **AlexNet** (ImageNet, 224×224) end-to-end by adding standard padding and stride support, plus `im2col + matmul` optimization for convolutions.
 - **Later:** Further CPU optimization (matrix packing, register blocking), `mmap` loading, and GPU acceleration with CUDA.
 
 ## Quick start

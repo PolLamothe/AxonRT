@@ -15,6 +15,7 @@ add_library(axonrt
     src/Ops.cpp
     src/Model.cpp
     src/Tensor3D.cpp
+    src/CnnOps.cpp
 )
 
 target_include_directories(axonrt PUBLIC
@@ -37,7 +38,7 @@ endif()
 # Tests
 enable_testing()
 
-foreach(test_name IN ITEMS test_matrix test_tensor3d test_ops test_model test_mnist_parity)
+foreach(test_name IN ITEMS test_matrix test_tensor3d test_ops test_cnn_ops test_model test_mnist_parity)
     add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE axonrt)
     add_test(NAME ${test_name} COMMAND ${test_name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
