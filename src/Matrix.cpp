@@ -60,3 +60,86 @@ Matrix load_matrix(std::istream& in){
 
     return result;
 }
+
+Matrix& Matrix::operator+=(const Matrix& other){
+    if(other.col() != this->col()){
+        throw std::invalid_argument("Both matrix must have the same amount of columns");
+    }
+    if(other.row() != this->row()){
+        throw std::invalid_argument("Both matrix must have the same amount of rows");
+    }
+
+    const float* other_data = other.raw_data();
+    float* this_data = this->raw_data();
+
+    for(size_t i = 0;i<other.col()*other.row();i++){
+        this_data[i] += other_data[i];
+    }
+    return *this;
+}
+
+Matrix& Matrix::operator-=(const Matrix& other){
+    if(other.col() != this->col()){
+        throw std::invalid_argument("Both matrix must have the same amount of columns");
+    }
+    if(other.row() != this->row()){
+        throw std::invalid_argument("Both matrix must have the same amount of rows");
+    }
+
+    const float* other_data = other.raw_data();
+    float* this_data = this->raw_data();
+
+    for(size_t i = 0;i<other.col()*other.row();i++){
+        this_data[i] -= other_data[i];
+    }
+    return *this;
+}
+
+Matrix& Matrix::operator*=(float scalar){
+    float* this_data = this->raw_data();
+
+    for(size_t i = 0;i<this->col()*this->row();i++){
+        this_data[i] *= scalar;
+    }
+    return *this;
+}
+
+bool Matrix::operator==(const Matrix& other) const{
+    return rows == other.rows && cols == other.cols && data == other.data;
+}
+
+Matrix operator+(Matrix lhs, const Matrix& rhs){
+    lhs += rhs;
+    return lhs;
+}
+
+Matrix operator-(Matrix lhs, const Matrix& rhs){
+    lhs -= rhs;
+    return lhs;
+}
+
+Matrix operator*(Matrix lhs, float scalar){
+    lhs *= scalar;
+    return lhs;
+}
+
+Matrix operator*(float scalar, Matrix lhs){
+    lhs *= scalar;
+    return lhs;
+}
+
+Matrix::Matrix(std::initializer_list<std::initializer_list<float>> init){
+    rows = init.size();
+    if(rows == 0){
+        cols = 0;
+    }else{
+        cols = init.begin()->size();
+    }
+    data.reserve(rows*cols);
+    for(const auto& r : init){
+        if(r.size() != cols){
+            throw std::invalid_argument("All list within the initializer list must have the same amount of elements");
+        }
+        for(float value : r)data.push_back(value);
+    }
+}
