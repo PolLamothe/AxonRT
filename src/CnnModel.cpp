@@ -90,3 +90,15 @@ Tensor3D TimedLayer::forward(const Tensor3D& input) const {
 void TimedLayer::print(std::ostream& os) const{
     os << "Timed(" << *inner_ << ")";
 }
+
+std::ostream& operator<<(std::ostream& os, const CnnModel& model) {
+    os << "CnnModel(\n";
+    for (size_t i = 0; i < model.num_conv_layers(); ++i) {
+        os << "  [" << i << "] " << model[i] << '\n';
+    }
+    for (size_t i = 0; i < model.classifier_.num_layers(); ++i) {
+        os << "  [" << (model.num_conv_layers() + i) << "] " << model.classifier_[i] << '\n';
+    }
+    os << ")";
+    return os;
+}

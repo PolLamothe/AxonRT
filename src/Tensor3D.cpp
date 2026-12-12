@@ -35,3 +35,8 @@ Matrix Tensor3D::flatten()const{
 
     return result;
 }
+
+std::ostream& operator<<(std::ostream& os, const Tensor3D& tensor) {
+    os << "Tensor3D(" << tensor.channels() << "x" << tensor.height() << "x" << tensor.width() << ")";
+    return os;
+}

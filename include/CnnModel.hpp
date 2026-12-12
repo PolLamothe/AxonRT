@@ -80,12 +80,14 @@ class CnnModel{
         Matrix forward(const Tensor3D& input) const;
         CnnModel() = default;
         CnnModel(const CnnModel&) = delete; //copy forbidden
-        CnnModel& operator=(const CnnModel&) = delete;
+        CnnModel& operator=(const CnnModel&) = delete;//assignment by copy forbidden
         CnnModel(CnnModel&&) noexcept = default;
         CnnModel& operator=(CnnModel&&) noexcept = default;
         Layer3D& operator[](size_t i);
         const Layer3D& operator[](size_t i)const;
         size_t num_conv_layers() const;
+
+        friend std::ostream& operator<<(std::ostream& os, const CnnModel& model);
 };
 
 std::ostream& operator<<(std::ostream& os, const Layer3D& layer);

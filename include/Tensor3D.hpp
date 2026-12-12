@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include <ostream>
 #include "Matrix.hpp"
 
 class Tensor3D{
@@ -10,7 +11,7 @@ class Tensor3D{
         std::vector<float> data;
     public:
         Tensor3D(size_t c, size_t h, size_t w, float init_val = 0.0f) : 
-        channels_(c), height_(h), width_(w), data(std::vector<float>(channels_*height_*width_,init_val)){};
+        channels_(c), height_(h), width_(w), data(channels_ * height_ * width_, init_val){};
 
         size_t channels() const {return channels_;};
         size_t height() const {return height_;};
@@ -24,3 +25,5 @@ class Tensor3D{
 
         Matrix flatten()const;
 };
+
+std::ostream& operator<<(std::ostream& os, const Tensor3D& tensor);

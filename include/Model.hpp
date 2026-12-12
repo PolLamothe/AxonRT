@@ -29,14 +29,28 @@ class Linear{
         }
 
         Matrix forward(const Matrix& input) const;
+        friend std::ostream& operator<<(std::ostream& os, const Linear& layer);
 };
 
 class Model{
     private:
-        std::vector<Linear> layers;
+        std::vector<Linear> layers_;
     public:
         void add_layer(Linear layer){
-            layers.push_back(std::move(layer));
+            layers_.push_back(std::move(layer));
         };
         Matrix forward(const Matrix& input) const;
+        explicit Model(std::vector<Linear> layers): layers_(std::move(layers)){};
+        Model() = default;
+        Model(const Model&) = delete;
+        Model& operator=(const Model&) = delete;
+        
+        Model& operator=(Model&&) noexcept = default;
+        Model(Model&&) noexcept = default;
+
+        Linear& operator[](size_t i);
+        const Linear& operator[](size_t i) const;
+        size_t num_layers() const;
 };
+
+std::ostream& operator<<(std::ostream& os, const Model& model);
