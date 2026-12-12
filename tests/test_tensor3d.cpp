@@ -56,11 +56,49 @@ void test_tensor3d_bounds() {
     check_oob(0, 0, 4);
 }
 
+bool is_zero(float x){
+    return x == 0.0f;
+}
+
+void test_tensor3d_callables() {
+    Tensor3D t(1, 2, 3, 0.0f);
+    t(0, 0, 0) = -2.0f;
+    t(0, 0, 1) = -1.0f;
+    t(0, 0, 2) =  0.0f;
+    t(0, 1, 0) =  0.0f;
+    t(0, 1, 1) =  1.0f;
+    t(0, 1, 2) =  3.0f;
+
+    assert(t.count_if(is_zero) == 2);
+
+    float threshold = 0.5f;
+    assert(t.count_if([threshold](float x) -> bool {return x > threshold;}) == 2);
+
+    struct LeakyReLU{
+        float alpha;
+
+        float operator()(float x) const{
+            return x > 0.0f ? x : alpha * x;
+        }
+    };
+
+    LeakyReLU foncteur{0.1f};
+    t.apply(foncteur);
+
+    assert(is_near(t(0, 0, 0), -0.2f));
+    assert(is_near(t(0, 0, 1), -0.1f));
+    assert(is_near(t(0, 0, 2),  0.0f));
+    assert(is_near(t(0, 1, 0),  0.0f));
+    assert(is_near(t(0, 1, 1),  1.0f));
+    assert(is_near(t(0, 1, 2),  3.0f));
+}
+
 }  // namespace
 
 int main() {
     test_tensor3d_indexing_and_flatten();
     test_tensor3d_bounds();
+    test_tensor3d_callables();
     std::cout << "All Tensor3D tests passed!\n";
     return 0;
 }

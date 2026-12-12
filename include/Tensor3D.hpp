@@ -1,7 +1,9 @@
 #pragma once
+#include "Matrix.hpp"
+
 #include <vector>
 #include <ostream>
-#include "Matrix.hpp"
+#include <algorithm>
 
 class Tensor3D{
     private:
@@ -24,6 +26,18 @@ class Tensor3D{
         float* raw_data(){return this->data.data();};
 
         Matrix flatten()const;
+
+        template <typename Func> 
+        void apply(Func f){ 
+            for(float& element : data){
+                element = f(element);
+            }
+        }
+
+        template <typename Pred> 
+        size_t count_if(Pred p) const{
+            return static_cast<size_t>(std::count_if(data.begin(),data.end(),p));
+        }
 };
 
 std::ostream& operator<<(std::ostream& os, const Tensor3D& tensor);
