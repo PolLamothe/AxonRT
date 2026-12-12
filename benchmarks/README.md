@@ -63,3 +63,15 @@ cmake --build build_release --target alexnet_infer
 | PyTorch CPU (`torch 2.15`, reference) | 17.85 ms | 1.0x | Multi-threaded BLAS / QNNPACK |
 | AxonRT v0 (naive 6-loop `conv2d`, single-threaded) | 717.58 ms | 0.025x (40.2x slower) | Baseline before `im2col + matmul` |
 | AxonRT v1 (`im2col + matmul_thread`) | **25.45 ms** | **0.70x (1.43x slower)** | **28.2x speedup over v0** (median of 3 runs) |
+
+## Weight loading (AlexNet, 233 MB)
+
+Measured on Apple Silicon in Release mode (`-O3`), warm OS page cache, loading `build/alexnet_weights.bin` (61M `float32` parameters, 233 MB):
+
+| Implementation | Load time | Throughput | Speedup |
+| :--- | :---: | :---: | :---: |
+| v0 `std::ifstream` (element-by-element `load_matrix`) | 714.28 ms | 0.33 GB/s | 1.0x |
+| v1 `MappedFile` (POSIX `mmap` + `BinaryReader` `memcpy`) | **38.95 ms** | **~6.0 GB/s** | **18.3x** |
+
+- **Why:** v0 issued ~58.6M individual `istream::read(..., 4)` calls for the three fully-connected layers. `MappedFile` maps the file directly into virtual memory (RAII move-only wrapper around POSIX `mmap`/`munmap`) and copies each weight buffer in a single `std::memcpy`.
+- **Next step for `< 1 ms` load:** non-owning `std::span<const float>` views backed directly by `MappedFile` (true zero-copy, no `std::vector` allocation).

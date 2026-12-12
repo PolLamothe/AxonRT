@@ -3,6 +3,7 @@
 #include "Model.hpp"
 #include "Ops.hpp"
 #include "Tensor3D.hpp"
+#include "MappedFile.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -17,78 +18,87 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <cstring>
 
 namespace {
+    class BinaryReader{
+        private:
+            const std::byte* data_;
+            size_t size_;
+            size_t offset_ = 0;
+        public:
+            explicit BinaryReader(const MappedFile& file) : data_(file.data()),size_(file.size()){}
+            void read_bytes(void* dst, size_t n) {
+                if (offset_ + n > size_) {
+                    throw std::runtime_error("Unexpected EOF");
+                }
+                std::memcpy(dst, data_ + offset_, n);
+                offset_ += n;
+            }
+            uint32_t read_u32(){
+                uint32_t val;
+                read_bytes(&val, sizeof(val));
+                return val;
+            }
+            std::vector<float> read_floats(size_t count){
+                std::vector<float> buf = std::vector<float>(count);
+                read_bytes(buf.data(),count*sizeof(float));
+                return buf;
+            }
+    };
 
-uint32_t read_u32(std::istream& in) {
-    uint32_t val = 0;
-    in.read(reinterpret_cast<char*>(&val), sizeof(val));
-    if (!in) {
-        throw std::runtime_error("Unexpected EOF while reading uint32");
+    Tensor3D load_tensor3d(BinaryReader& reader) {
+        const uint32_t c = reader.read_u32();
+        const uint32_t h = reader.read_u32();
+        const uint32_t w = reader.read_u32();
+        Tensor3D t(c, h, w);
+        const size_t total = static_cast<size_t>(c) * h * w;
+        reader.read_bytes(t.raw_data(),total * sizeof(float));
+        return t;
     }
-    return val;
-}
 
-std::vector<float> read_floats(std::istream& in, size_t count) {
-    std::vector<float> buf(count);
-    in.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(count * sizeof(float)));
-    if (!in) {
-        throw std::runtime_error("Unexpected EOF while reading floats");
+    std::unique_ptr<Conv2D> load_conv2d(BinaryReader& reader, size_t stride, size_t padding) {
+        const uint32_t out_c = reader.read_u32();
+        const uint32_t in_c = reader.read_u32();
+        const uint32_t kh = reader.read_u32();
+        const uint32_t kw = reader.read_u32();
+
+        std::vector<Tensor3D> kernels;
+        kernels.reserve(out_c);
+        const size_t k_elems = static_cast<size_t>(in_c) * kh * kw;
+        for (uint32_t f = 0; f < out_c; ++f) {
+            Tensor3D k(in_c, kh, kw);
+            reader.read_bytes(k.raw_data(), k_elems * sizeof(float));
+            kernels.push_back(std::move(k));
+        }
+
+        const uint32_t bias_len = reader.read_u32();
+        std::vector<float> bias = reader.read_floats(bias_len);
+        return std::make_unique<Conv2D>(std::move(kernels), std::move(bias), stride, padding);
     }
-    return buf;
-}
 
-Tensor3D load_tensor3d(std::istream& in) {
-    const uint32_t c = read_u32(in);
-    const uint32_t h = read_u32(in);
-    const uint32_t w = read_u32(in);
-    Tensor3D t(c, h, w);
-    const size_t total = static_cast<size_t>(c) * h * w;
-    in.read(reinterpret_cast<char*>(t.raw_data()), static_cast<std::streamsize>(total * sizeof(float)));
-    if (!in) {
-        throw std::runtime_error("Unexpected EOF while reading Tensor3D");
+    Matrix load_matrix(BinaryReader& reader){
+        size_t rows = reader.read_u32();
+        size_t cols = reader.read_u32();
+        Matrix result = Matrix(rows,cols);
+        reader.read_bytes(result.raw_data(), static_cast<size_t>(rows) * cols * sizeof(float));
+        return result;
     }
-    return t;
-}
 
-std::unique_ptr<Conv2D> load_conv2d(std::istream& in, size_t stride, size_t padding) {
-    const uint32_t out_c = read_u32(in);
-    const uint32_t in_c = read_u32(in);
-    const uint32_t kh = read_u32(in);
-    const uint32_t kw = read_u32(in);
-
-    std::vector<Tensor3D> kernels;
-    kernels.reserve(out_c);
-    const size_t k_elems = static_cast<size_t>(in_c) * kh * kw;
-    for (uint32_t f = 0; f < out_c; ++f) {
-        Tensor3D k(in_c, kh, kw);
-        in.read(reinterpret_cast<char*>(k.raw_data()), static_cast<std::streamsize>(k_elems * sizeof(float)));
+    std::vector<std::string> load_labels(const std::string& path) {
+        std::ifstream in(path);
         if (!in) {
-            throw std::runtime_error("Unexpected EOF while reading Conv2D kernels");
+            throw std::runtime_error("Cannot open labels file: " + path);
         }
-        kernels.push_back(std::move(k));
-    }
-
-    const uint32_t bias_len = read_u32(in);
-    std::vector<float> bias = read_floats(in, bias_len);
-    return std::make_unique<Conv2D>(std::move(kernels), std::move(bias), stride, padding);
-}
-
-std::vector<std::string> load_labels(const std::string& path) {
-    std::ifstream in(path);
-    if (!in) {
-        throw std::runtime_error("Cannot open labels file: " + path);
-    }
-    std::vector<std::string> labels;
-    std::string line;
-    while (std::getline(in, line)) {
-        if (!line.empty()) {
-            labels.push_back(line);
+        std::vector<std::string> labels;
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty()) {
+                labels.push_back(line);
+            }
         }
+        return labels;
     }
-    return labels;
-}
-
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -99,15 +109,17 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    std::ifstream weights_file("build/alexnet_weights.bin", std::ios::binary);
-    if (!weights_file) {
+    MappedFile weights_map = MappedFile::open("build/alexnet_weights.bin");
+    if (!weights_map) {
         throw std::runtime_error("Cannot open build/alexnet_weights.bin (run scripts/export_alexnet.py first)");
     }
+    BinaryReader weights_reader(weights_map);
 
-    std::ifstream sample_file("build/alexnet_sample.bin", std::ios::binary);
-    if (!sample_file) {
+    MappedFile sample_map = MappedFile::open("build/alexnet_sample.bin");
+    if (!sample_map) {
         throw std::runtime_error("Cannot open build/alexnet_sample.bin (run scripts/export_alexnet.py first)");
     }
+    BinaryReader sample_reader(sample_map);
 
     const std::vector<std::string> labels = load_labels("build/imagenet_labels.txt");
 
@@ -123,28 +135,28 @@ int main(int argc, char* argv[]) {
     };
 
     // Feature extractor (5 Conv2D + 3 MaxPool2D)
-    add_layer(load_conv2d(weights_file, 4, 2));
+    add_layer(load_conv2d(weights_reader, 4, 2));
     add_layer(std::make_unique<ReLU3D>());
     add_layer(std::make_unique<MaxPool2D>(3, 2));
 
-    add_layer(load_conv2d(weights_file, 1, 2));
+    add_layer(load_conv2d(weights_reader, 1, 2));
     add_layer(std::make_unique<ReLU3D>());
     add_layer(std::make_unique<MaxPool2D>(3, 2));
 
-    add_layer(load_conv2d(weights_file, 1, 1));
+    add_layer(load_conv2d(weights_reader, 1, 1));
     add_layer(std::make_unique<ReLU3D>());
 
-    add_layer(load_conv2d(weights_file, 1, 1));
+    add_layer(load_conv2d(weights_reader, 1, 1));
     add_layer(std::make_unique<ReLU3D>());
 
-    add_layer(load_conv2d(weights_file, 1, 1));
+    add_layer(load_conv2d(weights_reader, 1, 1));
     add_layer(std::make_unique<ReLU3D>());
     add_layer(std::make_unique<MaxPool2D>(3, 2));
 
     // Classifier (3 Linear layers)
     for (int i = 0; i < 3; ++i) {
-        Matrix w = load_matrix(weights_file);
-        Matrix b = load_matrix(weights_file);
+        Matrix w = load_matrix(weights_reader);
+        Matrix b = load_matrix(weights_reader);
         const Activation act = (i < 2) ? Activation::ReLu : Activation::None;
         model.add_linear_layer(Linear(std::move(w), std::move(b), act));
     }
@@ -152,8 +164,8 @@ int main(int argc, char* argv[]) {
     const auto t_load_end = std::chrono::steady_clock::now();
     const double load_ms = std::chrono::duration<double, std::milli>(t_load_end - t_load_start).count();
 
-    const Tensor3D input = load_tensor3d(sample_file);
-    const Matrix expected = load_matrix(sample_file);
+    const Tensor3D input = load_tensor3d(sample_reader);
+    const Matrix expected = load_matrix(sample_reader);
 
     const auto t_inf_start = std::chrono::steady_clock::now();
     const Matrix output = model.forward(input);
