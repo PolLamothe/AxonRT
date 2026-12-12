@@ -91,7 +91,14 @@ std::vector<std::string> load_labels(const std::string& path) {
 
 }  // namespace
 
-int main() {
+int main(int argc, char* argv[]) {
+    bool profile = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--profile") {
+            profile = true;
+        }
+    }
+
     std::ifstream weights_file("build/alexnet_weights.bin", std::ios::binary);
     if (!weights_file) {
         throw std::runtime_error("Cannot open build/alexnet_weights.bin (run scripts/export_alexnet.py first)");
@@ -107,24 +114,32 @@ int main() {
     const auto t_load_start = std::chrono::steady_clock::now();
     CnnModel model;
 
+    auto add_layer = [&](std::unique_ptr<Layer3D> layer) {
+        if (profile) {
+            model.add_conv_layer(std::make_unique<TimedLayer>(std::move(layer)));
+        } else {
+            model.add_conv_layer(std::move(layer));
+        }
+    };
+
     // Feature extractor (5 Conv2D + 3 MaxPool2D)
-    model.add_conv_layer(load_conv2d(weights_file, 4, 2));
-    model.add_conv_layer(std::make_unique<ReLU3D>());
-    model.add_conv_layer(std::make_unique<MaxPool2D>(3, 2));
+    add_layer(load_conv2d(weights_file, 4, 2));
+    add_layer(std::make_unique<ReLU3D>());
+    add_layer(std::make_unique<MaxPool2D>(3, 2));
 
-    model.add_conv_layer(load_conv2d(weights_file, 1, 2));
-    model.add_conv_layer(std::make_unique<ReLU3D>());
-    model.add_conv_layer(std::make_unique<MaxPool2D>(3, 2));
+    add_layer(load_conv2d(weights_file, 1, 2));
+    add_layer(std::make_unique<ReLU3D>());
+    add_layer(std::make_unique<MaxPool2D>(3, 2));
 
-    model.add_conv_layer(load_conv2d(weights_file, 1, 1));
-    model.add_conv_layer(std::make_unique<ReLU3D>());
+    add_layer(load_conv2d(weights_file, 1, 1));
+    add_layer(std::make_unique<ReLU3D>());
 
-    model.add_conv_layer(load_conv2d(weights_file, 1, 1));
-    model.add_conv_layer(std::make_unique<ReLU3D>());
+    add_layer(load_conv2d(weights_file, 1, 1));
+    add_layer(std::make_unique<ReLU3D>());
 
-    model.add_conv_layer(load_conv2d(weights_file, 1, 1));
-    model.add_conv_layer(std::make_unique<ReLU3D>());
-    model.add_conv_layer(std::make_unique<MaxPool2D>(3, 2));
+    add_layer(load_conv2d(weights_file, 1, 1));
+    add_layer(std::make_unique<ReLU3D>());
+    add_layer(std::make_unique<MaxPool2D>(3, 2));
 
     // Classifier (3 Linear layers)
     for (int i = 0; i < 3; ++i) {

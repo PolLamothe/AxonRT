@@ -49,6 +49,9 @@ endforeach()
 add_executable(bench_matmul benchmarks/bench_matmul.cpp)
 target_link_libraries(bench_matmul PRIVATE axonrt)
 
+add_executable(bench_conv2d benchmarks/bench_conv2d.cpp)
+target_link_libraries(bench_conv2d PRIVATE axonrt)
+
 # Examples
 add_executable(alexnet_infer examples/alexnet_infer.cpp)
 target_link_libraries(alexnet_infer PRIVATE axonrt)

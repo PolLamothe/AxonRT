@@ -35,18 +35,31 @@ clang++ -std=c++20 -O3 -Iinclude src/Matrix.cpp src/Ops.cpp benchmarks/bench_mat
   - Why: on power-of-two widths (`1024` = 4 KB/row, `2048` = 8 KB/row), strided tile rows without **matrix packing** suffer L1 cache set associativity conflicts and shorter inner loops (`64`) disrupt the hardware prefetcher, while Apple Silicon's large L2 cache (12–16 MB) already absorbs most of `B` for `v3`'s linear streaming.
   - Takeaway: simple 6-loop tiling without packing/register blocking is not a guaranteed win on Apple Silicon; keeping `v3` as the fastest large-matrix path until matrix packing is implemented.
 
+## `conv2d` progression (CPU, AlexNet layers)
+
+Measured on Apple Silicon in Release mode (`-O3`) with `./build_release/bench_conv2d`:
+
+| Layer | Shape (`C×H×W → F×oH×oW`) | v0 naive (6 loops, 1 thread) | v1 `im2col + matmul_thread` | Speedup |
+| :--- | :--- | :---: | :---: | :---: |
+| Conv1 (`11×11, s=4, p=2`) | `3×224×224 → 64×55×55` | 72.08 ms (1.95 GFLOPS) | **3.16 ms (44.49 GFLOPS)** | **22.8x** |
+| Conv2 (`5×5, s=1, p=2`) | `64×27×27 → 192×27×27` | 215.03 ms (2.08 GFLOPS) | **8.49 ms (52.77 GFLOPS)** | **25.3x** |
+| Conv3 (`3×3, s=1, p=1`) | `192×13×13 → 384×13×13` | 200.62 ms (1.12 GFLOPS) | **4.78 ms (46.96 GFLOPS)** | **42.0x** |
+| Conv4 (`3×3, s=1, p=1`) | `384×13×13 → 256×13×13` | 204.87 ms (1.46 GFLOPS) | **4.84 ms (61.72 GFLOPS)** | **42.3x** |
+| Conv5 (`3×3, s=1, p=1`) | `256×13×13 → 256×13×13` | 125.14 ms (1.59 GFLOPS) | **3.15 ms (63.36 GFLOPS)** | **39.8x** |
+
 ## AlexNet end-to-end inference (CPU, 224×224, 61M params)
 
-Measured on Apple Silicon in Release mode (`-O3`), single image (`3 × 224 × 224`), verified against pretrained `torchvision` AlexNet (`max abs error: 3.81e-6`):
+Measured on Apple Silicon in Release mode (`-O3`), single image (`3 × 224 × 224`), verified against pretrained `torchvision` AlexNet (`max abs error: 4.29e-6`):
 
 ```bash
 python3 scripts/export_alexnet.py
 cmake -B build_release -DCMAKE_BUILD_TYPE=Release
 cmake --build build_release --target alexnet_infer
-./build_release/alexnet_infer
+./build_release/alexnet_infer           # or --profile for per-layer timings
 ```
 
 | Implementation | Inference time | vs PyTorch CPU | Notes |
 | :--- | :---: | :---: | :--- |
 | PyTorch CPU (`torch 2.15`, reference) | 17.85 ms | 1.0x | Multi-threaded BLAS / QNNPACK |
 | AxonRT v0 (naive 6-loop `conv2d`, single-threaded) | 717.58 ms | 0.025x (40.2x slower) | Baseline before `im2col + matmul` |
+| AxonRT v1 (`im2col + matmul_thread`) | **25.45 ms** | **0.70x (1.43x slower)** | **28.2x speedup over v0** (median of 3 runs) |

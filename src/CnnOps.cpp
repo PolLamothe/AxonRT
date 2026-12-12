@@ -3,6 +3,9 @@
 #include <stdexcept>
 #include <limits>
 #include <cmath>
+#include "Ops.hpp"
+
+constexpr size_t kThreadThreshold = 65536;
 
 Tensor3D relu(const Tensor3D& tensor){
     Tensor3D result = tensor;
@@ -100,6 +103,41 @@ Tensor3D batch_norm2d(
     return result;
 }
 
+namespace {
+    Matrix im2col(const Tensor3D& src, size_t K_h, size_t K_w, size_t stride){
+        const size_t C = src.channels();
+        const size_t H = src.height();
+        const size_t W = src.width();
+
+        const size_t valid_h = (H - K_h) / stride + 1;
+        const size_t valid_w = (W - K_w) / stride + 1;
+        const size_t K = C * K_h * K_w;
+        const size_t N = valid_h * valid_w;
+
+        Matrix col(K, N);
+        float* col_data = col.raw_data();
+        const float* src_data = src.raw_data();
+
+        for(size_t c = 0;c<C;c++){
+            const float* src_channel = src_data + c * H * W;
+            for(size_t kh = 0;kh<K_h;kh++){
+                for(size_t kw = 0;kw<K_w;kw++){
+                    const size_t row = (c * K_h + kh) * K_w + kw;
+                    float* col_row = &col_data[row * N];
+
+                    for(size_t oh = 0;oh<valid_h;oh++){
+                        const float* src_row = &src_channel[(oh*stride + kh) * W];
+                        for(size_t ow = 0;ow<valid_w;ow++){
+                            col_row[oh * valid_w + ow] = src_row[ow * stride + kw];
+                        }
+                    }
+                }
+            }
+        }
+        return col;
+    }
+}
+
 Tensor3D conv2d(
     const Tensor3D& x,
     const std::vector<Tensor3D>& kernels,
@@ -160,36 +198,46 @@ Tensor3D conv2d(
     }
 
     const size_t F = kernels.size();
+    const size_t K = K_w * K_h * C;
     const size_t src_h = src->height();
     const size_t src_w = src->width();
     const size_t valid_h = (src_h - K_h) / stride + 1;
     const size_t valid_w = (src_w - K_w) / stride + 1;
+    const size_t N = valid_h * valid_w;
+
+    Matrix W_k(F, K);
+    float* W_k_data = W_k.raw_data();
+
+    for(size_t f = 0;f<F;f++){
+        std::copy(kernels[f].raw_data(),kernels[f].raw_data()+K,&W_k_data[f*K]);
+    }
+
+    Matrix col = im2col(*src, K_h, K_w, stride);
+
+    Matrix out = (F * K * N >= kThreadThreshold) ? matmul_thread(W_k, col) : matmul(W_k, col);//threading not necessary if small matrix
+
+    const float* out_data = out.raw_data();
 
     Tensor3D result(F, valid_h + 2 * pad_after, valid_w + 2 * pad_after);
 
-    const float* src_data = src->raw_data();
-    float* result_data = result.raw_data();
     const size_t out_h = result.height();
     const size_t out_w = result.width();
 
-    for(size_t f = 0; f < F; f++){
-        const float* current_kernel_data = kernels[f].raw_data();
-        float* result_channel = result_data + f * out_h * out_w;
-        for(size_t oh = 0; oh < valid_h; oh++){
-            for(size_t ow = 0; ow < valid_w; ow++){
-                float sum = bias[f];
-                for(size_t c = 0; c < C; c++){
-                    const float* current_channel = src_data + c * src_h * src_w;
-                    const float* k_channel = current_kernel_data + c * K_h * K_w;
-                    for(size_t kh = 0; kh < K_h; kh++){
-                        const float* current_row = current_channel + (oh * stride + kh) * src_w;
-                        const float* k_row = k_channel + kh * K_w;
-                        for(size_t kw = 0; kw < K_w; kw++){
-                            sum += current_row[ow * stride + kw] * k_row[kw];
-                        }
-                    }
+    float* result_data = result.raw_data();
+
+    for(size_t f = 0;f<F;f++){
+        const float* out_row = &out_data[f*N];
+        float* res_ch = &result_data[f*out_h*out_w];
+        const float b = bias[f];
+        if(pad_after == 0){
+            for (size_t i = 0; i < N; ++i){
+                res_ch[i] = out_row[i] + b;
+            }
+        }else if(pad_after > 0){
+            for(size_t oh = 0;oh<valid_h;oh++){
+                for(size_t ow = 0;ow<valid_w;ow++){
+                    res_ch[(oh + pad_after) * out_w + (ow + pad_after)] = out_row[oh * valid_w + ow] + b;
                 }
-                result_channel[(oh + pad_after) * out_w + ow + pad_after] = sum;
             }
         }
     }
